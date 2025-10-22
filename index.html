@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Musikify 🎵 (100 Lagu + Cover Pribadi Acak)</title>
+  <style>
+    body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg,#181818,#000); color:#fff; margin:0; padding:0;}
+    header{background:#111;padding:15px 25px;display:flex;justify-content:space-between;align-items:center}
+    header h2{color:#1db954;margin:0}
+    nav button{background:transparent;color:#fff;border:none;margin-left:10px;font-size:16px;cursor:pointer}
+    nav button:hover{color:#1db954}
+    .container{max-width:1000px;margin:40px auto;padding:20px}
+    .auth{background:#222;padding:30px;border-radius:10px;max-width:400px;margin:60px auto;box-shadow:0 0 15px rgba(0,0,0,0.5)}
+    .auth h2{text-align:center;margin-bottom:20px}
+    input{width:100%;padding:10px;margin:8px 0;border-radius:5px;border:none}
+    button.primary{width:100%;padding:10px;background:#1db954;color:#fff;border:none;border-radius:5px;font-weight:bold;cursor:pointer}
+    button.primary:hover{background:#17a74b}
+    .toggle{text-align:center;margin-top:15px}
+    .music-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:20px}
+    .track{background:#222;border-radius:10px;overflow:hidden;text-align:center;transition:transform .3s;position:relative;padding-bottom:8px}
+    .track:hover{transform:scale(1.03)}
+    .track img{width:100%;height:180px;object-fit:cover;display:block}
+    .fav-btn{position:absolute;top:10px;right:10px;background:#1db954;border:none;border-radius:50%;width:34px;height:34px;font-size:16px;cursor:pointer}
+    .player{position:fixed;bottom:0;left:0;right:0;background:#111;padding:10px 20px}
+    audio{width:100%;outline:none}
+    .search-bar{text-align:center;margin-bottom:20px}
+    .search-bar input{width:70%;padding:10px;border-radius:20px;border:none;outline:none;text-align:center;font-size:16px}
+    .profile{text-align:center;background:#222;padding:40px;border-radius:10px}
+    .logout-btn{background:#e74c3c;margin-top:20px;padding:10px;border-radius:6px;border:none;color:#fff;cursor:pointer}
+    .small{font-size:13px;color:#aaa}
+  </style>
+</head>
+<body>
+
+  <!-- Login -->
+  <div id="loginPage" class="auth">
+    <h2>Login ke Musikify</h2>
+    <input type="email" id="loginEmail" placeholder="Email" />
+    <input type="password" id="loginPassword" placeholder="Password" />
+    <button class="primary" onclick="login()">Login</button>
+    <div class="toggle">Belum punya akun? <a href="#" onclick="showRegister()">Daftar</a></div>
+  </div>
+
+  <!-- Register -->
+  <div id="registerPage" class="auth" style="display:none;">
+    <h2>Daftar Akun Baru</h2>
+    <input type="text" id="regName" placeholder="Nama Lengkap" />
+    <input type="email" id="regEmail" placeholder="Email" />
+    <input type="password" id="regPassword" placeholder="Password" />
+    <button class="primary" onclick="register()">Daftar</button>
+    <div class="toggle">Sudah punya akun? <a href="#" onclick="showLogin()">Login</a></div>
+  </div>
+
+  <!-- Music Page -->
+  <div id="musicPage" style="display:none;">
+    <header>
+      <h2>Musikify 🎵</h2>
+      <nav>
+        <button onclick="showMusic()">Beranda</button>
+        <button onclick="showFavorites()">Favorit</button>
+        <button onclick="showProfile()">Profil</button>
+      </nav>
+    </header>
+
+    <div class="container" id="homeContainer">
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Cari lagu atau artis..." oninput="searchTrack()" />
+      </div>
+      <div class="music-grid" id="trackList"></div>
+    </div>
+  </div>
+
+  <!-- Profile -->
+  <div id="profilePage" style="display:none;">
+    <header>
+      <h2>Profil Saya</h2>
+      <nav>
+        <button onclick="showMusic()">Beranda</button>
+        <button onclick="showFavorites()">Favorit</button>
+      </nav>
+    </header>
+    <div class="container profile">
+      <h3 id="userName">Nama: </h3>
+      <h4 id="userEmail">Email: </h4>
+      <p class="small">Data tersimpan di localStorage (demo).</p>
+      <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <!-- Favorites -->
+  <div id="favoritesPage" style="display:none;">
+    <header>
+      <h2>Musik Favorit</h2>
+      <nav>
+        <button onclick="showMusic()">Beranda</button>
+        <button onclick="showProfile()">Profil</button>
+      </nav>
+    </header>
+    <div class="container">
+      <div class="music-grid" id="favList"></div>
+    </div>
+  </div>
+
+  <div class="player">
+    <audio id="audioPlayer" controls></audio>
+  </div>
+
+<script>
+/* ---------------- storage helpers ---------------- */
+function loadUsers(){ try { return JSON.parse(localStorage.getItem('users')||'[]'); } catch(e){ return []; } }
+function saveUsers(u){ localStorage.setItem('users', JSON.stringify(u)); }
+function setCurrent(u){ localStorage.setItem('currentUser', JSON.stringify(u)); }
+function getCurrent(){ try { return JSON.parse(localStorage.getItem('currentUser')||'null'); } catch(e){ return null; } }
+
+/* ---------------- show/hide ---------------- */
+function showLogin(){ hideAll(); document.getElementById('loginPage').style.display='block'; }
+function showRegister(){ hideAll(); document.getElementById('registerPage').style.display='block'; }
+function showMusic(){ hideAll(); document.getElementById('musicPage').style.display='block'; renderTracks(tracks); }
+function showProfile(){ hideAll(); document.getElementById('profilePage').style.display='block'; const u=getCurrent(); document.getElementById('userEmail').innerText='Email: '+(u?u.email:'-'); document.getElementById('userName').innerText='Nama: '+(u?u.name:'-'); }
+function showFavorites(){ hideAll(); document.getElementById('favoritesPage').style.display='block'; renderFavorites(); }
+function hideAll(){ document.querySelectorAll('body > div').forEach(d=>d.style.display='none'); }
+
+/* ---------------- auth ---------------- */
+document.addEventListener('DOMContentLoaded', ()=>{
+  // ensure demo user exists
+  let users = loadUsers();
+  if(!users.find(u=>u.email==='alan@example.com')){ users.push({name:'Alan Wijaya', email:'alan@example.com', password:'12345', favorites:[]}); saveUsers(users); }
+  const cur = getCurrent();
+  if(cur) showMusic(); else showLogin();
+});
+
+function register(){
+  const name = document.getElementById('regName').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const pass = document.getElementById('regPassword').value.trim();
+  if(!name||!email||!pass) return alert('Isi semua data!');
+  let users = loadUsers();
+  if(users.find(u=>u.email===email)) return alert('Email sudah terdaftar!');
+  const newUser = {name, email, password: pass, favorites:[]};
+  users.push(newUser); saveUsers(users);
+  setCurrent(newUser);
+  alert('Akun berhasil dibuat — selamat datang, ' + name + '!');
+  showMusic();
+}
+
+function login(){
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass = document.getElementById('loginPassword').value.trim();
+  let users = loadUsers();
+  const user = users.find(u=>u.email===email && u.password===pass);
+  if(user){ setCurrent(user); showMusic(); } else alert('Email atau password salah!');
+}
+
+function logout(){ if(confirm('Logout dari akun?')){ localStorage.removeItem('currentUser'); showLogin(); } }
+
+/* ---------------- audio / UI ---------------- */
+const audioPlayer = document.getElementById('audioPlayer');
+const trackListEl = document.getElementById('trackList');
+const favListEl = document.getElementById('favList');
+
+/* ---------------- tracks: 100 items ----------------
+   Use 10 SoundHelix mp3 sources cycled, but cover images will be chosen
+   randomly from the 4 personal image links provided.
+*/
+const soundSources = [
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3',
+  'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3'
+];
+
+/* ----------------- YOUR 4 IMAGES (correct i.ibb.co URLs) -----------------
+   These 4 are used to randomly assign cover images to tracks on page load.
+   Make sure these URLs are accessible (they should be the direct image links).
+*/
+const personalCovers = [
+  'https://i.ibb.co.com/xtQTzMdt/IMG-20250902-WA0149.jpg',
+  'https://i.ibb.co.com/QjzsN2d3/IMG-20250902-WA0085.jpg',
+  'https://i.ibb.co.com/FPqBqwz/IMG-20251022-083555.jpg',
+  'https://i.ibb.co.com/7JhTZqv0/IMG-20250902-WA0096.jpg'
+];
+
+/* helper to pick a random cover from your 4 images */
+function randomCover(){ return personalCovers[Math.floor(Math.random()*personalCovers.length)]; }
+
+function makeTrack(i){
+  const titles=['Dreams','Ocean','Sunny','City','Rolling','Midnight','Lazy','Starlit','Golden','Calm','Echoes','Winds','Shadows','Dawn','Dusk','Mirage','Pulse','Waves','Horizon','Aurora'];
+  const artists=['Artist A','Artist B','Artist C','Artist D','Artist E','Artist F','Artist G','Artist H','Artist I','Artist J'];
+  const t=titles[i%titles.length]+' '+(Math.floor(i/titles.length)+1);
+  const artist=artists[i%artists.length];
+  const src=soundSources[i%soundSources.length];
+  const art=randomCover(); // <-- pick random cover here
+  return {id:i+1,title:t,artist,src,art};
+}
+
+const tracks=[];
+for(let i=0;i<100;i++) tracks.push(makeTrack(i));
+
+/* ---------------- render track list ---------------- */
+function renderTracks(list){
+  trackListEl.innerHTML = '';
+  const cur = getCurrent();
+  const favs = cur && cur.favorites ? cur.favorites : [];
+  list.forEach(track=>{
+    const div = document.createElement('div'); div.className='track';
+    const isFav = favs.includes(track.id);
+    div.innerHTML = `
+      <img src="${track.art}" alt="${escapeHtml(track.title)}">
+      <h3>${escapeHtml(track.title)}</h3>
+      <p class="small">${escapeHtml(track.artist)}</p>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+        <button onclick="playTrack(${track.id})" class="primary" style="width:40%">▶ Putar</button>
+        <button class="fav-btn" title="Favorit" onclick="toggleFavorite(event,${track.id})">${isFav? '❤️':'🤍'}</button>
+      </div>
+    `;
+    trackListEl.appendChild(div);
+  });
+}
+
+/* ---------------- play, favorites, search ---------------- */
+function playTrack(id){
+  const t = tracks.find(x=>x.id===id);
+  if(!t) return;
+  audioPlayer.src = t.src;
+  audioPlayer.play();
+}
+
+function toggleFavorite(e,id){
+  e.stopPropagation();
+  let users = loadUsers();
+  let cur = getCurrent();
+  if(!cur){ alert('Silakan login dahulu'); return; }
+  const idx = users.findIndex(u=>u.email===cur.email);
+  if(idx<0) return;
+  users[idx].favorites = users[idx].favorites || [];
+  const set = new Set(users[idx].favorites);
+  if(set.has(id)) set.delete(id); else set.add(id);
+  users[idx].favorites = Array.from(set);
+  saveUsers(users);
+  setCurrent(users[idx]);
+  renderTracks(tracks);
+}
+
+function renderFavorites(){
+  const cur = getCurrent();
+  favListEl.innerHTML = '';
+  if(!cur||!cur.favorites||cur.favorites.length===0){ favListEl.innerHTML = '<p class="small">Tidak ada lagu favorit 😢</p>'; return; }
+  const favTracks = tracks.filter(t=> cur.favorites.includes(t.id));
+  favTracks.forEach(track=>{
+    const div = document.createElement('div'); div.className='track';
+    div.innerHTML = `
+      <img src="${track.art}">
+      <h3>${escapeHtml(track.title)}</h3>
+      <p class="small">${escapeHtml(track.artist)}</p>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+        <button onclick="playTrack(${track.id})" class="primary" style="width:50%">▶ Putar</button>
+      </div>
+    `;
+    favListEl.appendChild(div);
+  });
+}
+
+/* ---------------- search ---------------- */
+function searchTrack(){
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  if(!q) { renderTracks(tracks); return; }
+  const filtered = tracks.filter(t => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q));
+  renderTracks(filtered);
+}
+
+/* ---------------- helpers ---------------- */
+function escapeHtml(s){ return (''+s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+</script>
+</body>
+</html>
